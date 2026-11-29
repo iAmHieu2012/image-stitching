@@ -249,6 +249,8 @@ int main(int argc, char** argv) {
                 return stitch_v1(imgA, imgB, params, t, s);
             case 2:
                 return stitch_v2(imgA, imgB, params, t, s);
+            case 3:
+                return stitch_v3(imgA, imgB, params, t, s);
 #endif
             default:
                 std::fprintf(stderr, "Error: Version V%d is not available in this build.\n", version);

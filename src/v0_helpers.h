@@ -45,6 +45,19 @@ void v0_estimate_homography(
     int& best_inliers
 );
 
+// Sinh trước ransac_iters bộ 4 chỉ số mẫu phân biệt (mảng iters x 4) bằng đúng RNG của V0
+std::vector<int> v0_ransac_samples(int num_matches, const StitchParams& params);
+
+// Bước refine của V0: giải lại DLT trên tập inlier của best_H (cập nhật best_H, best_inliers)
+void v0_refine_homography(
+    const std::vector<Keypoint>& kpA,
+    const std::vector<Keypoint>& kpB,
+    const std::vector<Match>& matches,
+    const StitchParams& params,
+    Homography& best_H,
+    int& best_inliers
+);
+
 // Tính khung bao Panorama và H^{-1} (giống hệt V0)
 PanoLayout v0_pano_layout(const Image& imgA, const Image& imgB, const Homography& H);
 

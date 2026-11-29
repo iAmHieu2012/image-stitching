@@ -578,6 +578,21 @@ void v0_estimate_homography(
     estimate_homography_ransac(kpA, kpB, matches, params, best_H, best_inliers);
 }
 
+std::vector<int> v0_ransac_samples(int num_matches, const StitchParams& params) {
+    return generate_ransac_samples(num_matches, params);
+}
+
+void v0_refine_homography(
+    const std::vector<Keypoint>& kpA,
+    const std::vector<Keypoint>& kpB,
+    const std::vector<Match>& matches,
+    const StitchParams& params,
+    Homography& best_H,
+    int& best_inliers
+) {
+    refine_homography_on_inliers(kpA, kpB, matches, params, best_H, best_inliers);
+}
+
 PanoLayout v0_pano_layout(const Image& imgA, const Image& imgB, const Homography& H) {
     return compute_pano_layout(imgA, imgB, H);
 }

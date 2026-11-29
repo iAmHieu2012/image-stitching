@@ -52,4 +52,16 @@ Image stitch_v2(
     StitchStats& stats
 );
 
+/**
+ * @brief Phiên bản V3: Parallel patterns (scan compaction + radix sort Top-K, tiled matching,
+ *        RANSAC 1 warp / giả thuyết với warp-shuffle reduction). Chỉ có khi biên dịch bằng nvcc.
+ */
+Image stitch_v3(
+    const Image& imgA,
+    const Image& imgB,
+    const StitchParams& params,
+    StageTimings& timings,
+    StitchStats& stats
+);
+
 #endif // VERSIONS_H
