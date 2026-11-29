@@ -247,6 +247,8 @@ int main(int argc, char** argv) {
 #ifdef __CUDACC__
             case 1:
                 return stitch_v1(imgA, imgB, params, t, s);
+            case 2:
+                return stitch_v2(imgA, imgB, params, t, s);
 #endif
             default:
                 std::fprintf(stderr, "Error: Version V%d is not available in this build.\n", version);

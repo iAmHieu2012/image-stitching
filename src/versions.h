@@ -40,4 +40,16 @@ Image stitch_v1(
     StitchStats& stats
 );
 
+/**
+ * @brief Phiên bản V2: Tối ưu bộ nhớ (separable Gaussian, shared memory + halo, constant memory,
+ *        block 32x8 cho Stage 6). Chỉ có khi biên dịch bằng nvcc.
+ */
+Image stitch_v2(
+    const Image& imgA,
+    const Image& imgB,
+    const StitchParams& params,
+    StageTimings& timings,
+    StitchStats& stats
+);
+
 #endif // VERSIONS_H

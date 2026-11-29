@@ -7,7 +7,7 @@ NVCCFLAGS := -O3 -std=c++17 $(ARCH)
 
 TARGET    := stitch
 CPU_SRCS  := src/v0_sequential.cpp src/v0_helpers.cpp src/stb_impl.cpp
-GPU_SRCS  := src/v1_basic.cu
+GPU_SRCS  := src/v1_basic.cu src/v2_memory.cu
 HEADERS   := src/common.h src/versions.h src/cuda_utils.cuh src/v0_helpers.h
 
 all: $(TARGET)
