@@ -28,4 +28,16 @@ Image stitch_v0(
     StitchStats& stats
 );
 
+/**
+ * @brief Phiên bản V1: CUDA cơ bản (1 thread / pixel, keypoint hoặc descriptor; chỉ dùng global memory).
+ *        Cùng giao diện và ngữ nghĩa với stitch_v0. Chỉ có khi biên dịch bằng nvcc.
+ */
+Image stitch_v1(
+    const Image& imgA,
+    const Image& imgB,
+    const StitchParams& params,
+    StageTimings& timings,
+    StitchStats& stats
+);
+
 #endif // VERSIONS_H

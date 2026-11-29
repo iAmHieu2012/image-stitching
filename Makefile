@@ -1,23 +1,30 @@
 NVCC      := $(shell which nvcc 2>/dev/null || echo /opt/cuda/bin/nvcc)
 CXX       := g++
 CXXFLAGS  := -O3 -std=c++17 -Wall -Wextra
+# sm_75 = Tesla T4 (Colab). -arch=sm_75 cũng nhúng PTX nên vẫn chạy được trên GPU mới hơn (L4, A100).
+ARCH      ?= -arch=sm_75
+NVCCFLAGS := -O3 -std=c++17 $(ARCH)
 
 TARGET    := stitch
-SRCS      := src/main.cu src/v0_sequential.cpp src/stb_impl.cpp
+CPU_SRCS  := src/v0_sequential.cpp src/v0_helpers.cpp src/stb_impl.cpp
+GPU_SRCS  := src/v1_basic.cu
+HEADERS   := src/common.h src/versions.h src/cuda_utils.cuh src/v0_helpers.h
 
 all: $(TARGET)
 
-$(TARGET): $(SRCS) src/common.h src/versions.h src/cuda_utils.cuh
+$(TARGET): src/main.cu $(GPU_SRCS) $(CPU_SRCS) $(HEADERS)
 	@if [ -x "$(NVCC)" ]; then \
 		echo "Compiling with $(NVCC)..."; \
-		$(NVCC) -O3 -std=c++17 $(SRCS) -o $(TARGET); \
+		$(NVCC) $(NVCCFLAGS) src/main.cu $(GPU_SRCS) $(CPU_SRCS) -o $(TARGET); \
 	else \
-		echo "nvcc not found, compiling CPU build with $(CXX)..."; \
+		echo "nvcc not found, compiling CPU build (V0 only) with $(CXX)..."; \
 		$(CXX) $(CXXFLAGS) -x c++ src/main.cu -x c++ src/v0_sequential.cpp src/stb_impl.cpp -o $(TARGET); \
 	fi
 
-cpu: $(SRCS) src/common.h src/versions.h src/cuda_utils.cuh
+cpu: src/main.cu $(CPU_SRCS) $(HEADERS)
 	$(CXX) $(CXXFLAGS) -x c++ src/main.cu -x c++ src/v0_sequential.cpp src/stb_impl.cpp -o $(TARGET)
 
 clean:
 	rm -f $(TARGET)
+
+.PHONY: all cpu clean

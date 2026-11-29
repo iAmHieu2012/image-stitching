@@ -29,7 +29,7 @@ namespace {
 void print_usage(const char* prog) {
     std::fprintf(
         stderr,
-        "Usage: %s <left_image> <right_image> <output_image> --version <0|1|2|...> [--runs N] [--gt <gt_homography.txt>]\n",
+        "Usage: %s <left_image> <right_image> <output_image> --version <0|1|2|...> [--runs N] [--gt <gt_homography.txt>] [--verify]\n",
         prog
     );
 }
@@ -88,16 +88,9 @@ bool load_gt_homography(const std::string& path, Homography& H_gt) {
     return true;
 }
 
-// Đánh giá sai số giữa ma trận Homography ước lượng (H_est) và Ground-Truth (H_gt)
-void evaluate_homography_error(const Homography& H_est, const Homography& H_gt, int wB, int hB) {
-    double frob_sq = 0.0;
-    for (int i = 0; i < 9; ++i) {
-        const double diff = H_est.h[i] - H_gt.h[i];
-        frob_sq += diff * diff;
-    }
-    const double frob_err = std::sqrt(frob_sq);
-
-    // Tính sai số chiếu lại trung bình (pixel) trên 4 góc và tâm của Ảnh B
+// Sai số chiếu lại (pixel) giữa 2 ma trận H tại 4 góc và tâm của Ảnh B
+void homography_point_error(const Homography& H_est, const Homography& H_gt, int wB, int hB,
+                            double& mean_err, double& max_err) {
     const double pts[5][2] = {
         {0.0, 0.0},
         {static_cast<double>(wB - 1), 0.0},
@@ -124,11 +117,67 @@ void evaluate_homography_error(const Homography& H_est, const Homography& H_gt, 
         total_px_err += err;
         max_px_err = std::max(max_px_err, err);
     }
+    mean_err = total_px_err / 5.0;
+    max_err = max_px_err;
+}
+
+// Đánh giá sai số giữa ma trận Homography ước lượng (H_est) và Ground-Truth (H_gt)
+void evaluate_homography_error(const Homography& H_est, const Homography& H_gt, int wB, int hB) {
+    double frob_sq = 0.0;
+    for (int i = 0; i < 9; ++i) {
+        const double diff = H_est.h[i] - H_gt.h[i];
+        frob_sq += diff * diff;
+    }
+    const double frob_err = std::sqrt(frob_sq);
+
+    double mean_err = 0.0, max_err = 0.0;
+    homography_point_error(H_est, H_gt, wB, hB, mean_err, max_err);
 
     std::printf("\n--- Ground-Truth Homography Verification ---\n");
     std::printf("Frobenius Norm Error ||H_est - H_gt||_F : %.6f\n", frob_err);
-    std::printf("Mean Point Reprojection Error           : %.4f px\n", total_px_err / 5.0);
-    std::printf("Max  Point Reprojection Error           : %.4f px\n", max_px_err);
+    std::printf("Mean Point Reprojection Error           : %.4f px\n", mean_err);
+    std::printf("Max  Point Reprojection Error           : %.4f px\n", max_err);
+}
+
+// So sánh kết quả của phiên bản đang chạy với V0 (yêu cầu "results consistent with V0")
+void verify_against_v0(const Image& imgA, const Image& imgB, const StitchParams& params,
+                       const StitchStats& s, const Image& pano) {
+    StageTimings t0{};
+    StitchStats s0{};
+    Image ref = stitch_v0(imgA, imgB, params, t0, s0);
+
+    double mean_err = 0.0, max_err = 0.0;
+    homography_point_error(s.H, s0.H, imgB.width, imgB.height, mean_err, max_err);
+
+    std::printf("\n--- Verification against V0 ---\n");
+    std::printf("%-30s | %10s | %10s\n", "", "V0", "This");
+    std::printf("%-30s | %10d | %10d\n", "Keypoints A", s0.num_kp_A, s.num_kp_A);
+    std::printf("%-30s | %10d | %10d\n", "Keypoints B", s0.num_kp_B, s.num_kp_B);
+    std::printf("%-30s | %10d | %10d\n", "Matches", s0.num_matches, s.num_matches);
+    std::printf("%-30s | %10d | %10d\n", "RANSAC inliers", s0.num_inliers, s.num_inliers);
+    std::printf("H difference (corners+center)  : mean %.4f px, max %.4f px\n", mean_err, max_err);
+
+    if (ref.width == pano.width && ref.height == pano.height) {
+        const size_t n = static_cast<size_t>(pano.width) * pano.height * 3;
+        double sum_abs = 0.0;
+        int max_abs = 0;
+        size_t n_diff = 0;
+        for (size_t i = 0; i < n; ++i) {
+            const int d = std::abs(static_cast<int>(pano.data[i]) - static_cast<int>(ref.data[i]));
+            sum_abs += d;
+            max_abs = std::max(max_abs, d);
+            if (d > 1) ++n_diff;
+        }
+        std::printf("Panorama pixel diff            : mean %.4f, max %d, %.4f%% values differ by > 1\n",
+                    sum_abs / static_cast<double>(n), max_abs, 100.0 * n_diff / static_cast<double>(n));
+    } else {
+        std::printf("Panorama size differs          : V0 %d x %d vs this %d x %d\n",
+                    ref.width, ref.height, pano.width, pano.height);
+    }
+    const bool ok = (max_err < 1.0);
+    std::printf("Consistency with V0            : %s (threshold: max H difference < 1 px)\n",
+                ok ? "PASS" : "FAIL");
+    ref.free_data();
 }
 
 } // anonymous namespace
@@ -145,10 +194,13 @@ int main(int argc, char** argv) {
     int version = 0;
     int num_runs = 5;
     std::string gt_path = "";
+    bool verify = false;
 
-    // Phân tích các cờ tham số dòng lệnh (--version, --runs, --gt)
+    // Phân tích các cờ tham số dòng lệnh (--version, --runs, --gt, --verify)
     for (int i = 4; i < argc; ++i) {
-        if (std::strcmp(argv[i], "--version") == 0 && i + 1 < argc) {
+        if (std::strcmp(argv[i], "--verify") == 0) {
+            verify = true;
+        } else if (std::strcmp(argv[i], "--version") == 0 && i + 1 < argc) {
             version = std::atoi(argv[++i]);
         } else if (std::strcmp(argv[i], "--runs") == 0 && i + 1 < argc) {
             num_runs = std::max(1, std::atoi(argv[++i]));
@@ -192,8 +244,12 @@ int main(int argc, char** argv) {
         switch (version) {
             case 0:
                 return stitch_v0(imgA, imgB, params, t, s);
+#ifdef __CUDACC__
+            case 1:
+                return stitch_v1(imgA, imgB, params, t, s);
+#endif
             default:
-                std::fprintf(stderr, "Error: Version V%d is not implemented yet (Midterm includes V0).\n", version);
+                std::fprintf(stderr, "Error: Version V%d is not available in this build.\n", version);
                 std::exit(EXIT_FAILURE);
         }
     };
@@ -211,6 +267,8 @@ int main(int argc, char** argv) {
     min_t.match_ms = 1e18;
     min_t.homography_ms = 1e18;
     min_t.warp_blend_ms = 1e18;
+    min_t.h2d_ms = 1e18;
+    min_t.d2h_ms = 1e18;
     min_t.total_ms = 1e18;
 
     Image final_pano;
@@ -225,6 +283,8 @@ int main(int argc, char** argv) {
         avg_t.match_ms      += cur_t.match_ms;
         avg_t.homography_ms += cur_t.homography_ms;
         avg_t.warp_blend_ms += cur_t.warp_blend_ms;
+        avg_t.h2d_ms        += cur_t.h2d_ms;
+        avg_t.d2h_ms        += cur_t.d2h_ms;
         avg_t.total_ms      += cur_t.total_ms;
 
         min_t.preprocess_ms = std::min(min_t.preprocess_ms, cur_t.preprocess_ms);
@@ -233,6 +293,8 @@ int main(int argc, char** argv) {
         min_t.match_ms      = std::min(min_t.match_ms, cur_t.match_ms);
         min_t.homography_ms = std::min(min_t.homography_ms, cur_t.homography_ms);
         min_t.warp_blend_ms = std::min(min_t.warp_blend_ms, cur_t.warp_blend_ms);
+        min_t.h2d_ms        = std::min(min_t.h2d_ms, cur_t.h2d_ms);
+        min_t.d2h_ms        = std::min(min_t.d2h_ms, cur_t.d2h_ms);
         min_t.total_ms      = std::min(min_t.total_ms, cur_t.total_ms);
 
         if (r == num_runs - 1) {
@@ -250,6 +312,8 @@ int main(int argc, char** argv) {
     avg_t.match_ms      *= inv_runs;
     avg_t.homography_ms *= inv_runs;
     avg_t.warp_blend_ms *= inv_runs;
+    avg_t.h2d_ms        *= inv_runs;
+    avg_t.d2h_ms        *= inv_runs;
     avg_t.total_ms      *= inv_runs;
 
     std::printf("\n--- Pipeline Statistics ---\n");
@@ -291,6 +355,12 @@ int main(int argc, char** argv) {
                 "5. Homography (RANSAC)", avg_t.homography_ms, min_t.homography_ms, 100.0 * avg_t.homography_ms / denom);
     std::printf("%-30s | %12.3f | %12.3f | %8.2f%%\n",
                 "6. Warping & Blending", avg_t.warp_blend_ms, min_t.warp_blend_ms, 100.0 * avg_t.warp_blend_ms / denom);
+    if (version > 0) {
+        std::printf("%-30s | %12.3f | %12.3f | %8.2f%%\n",
+                    "H2D Transfer (input images)", avg_t.h2d_ms, min_t.h2d_ms, 100.0 * avg_t.h2d_ms / denom);
+        std::printf("%-30s | %12.3f | %12.3f | %8.2f%%\n",
+                    "D2H Transfer (panorama)", avg_t.d2h_ms, min_t.d2h_ms, 100.0 * avg_t.d2h_ms / denom);
+    }
     std::printf("------------------------------------------------------------------------\n");
     std::printf("%-30s | %12.3f | %12.3f | %8.2f%%\n",
                 "Total End-to-End Time", avg_t.total_ms, min_t.total_ms, 100.0);
@@ -300,11 +370,17 @@ int main(int argc, char** argv) {
                                    avg_t.match_ms + avg_t.warp_blend_ms) / denom;
     const double p_all_6 = std::min(0.9999, sum_stages / denom);
 
-    std::printf("\n--- Amdahl's Law Analysis ---\n");
-    std::printf("Parallelizable fraction (Stages 1,2,3,4,6) : p = %.4f -> Max Speedup = %.2fx\n",
-                p_stages_12346, 1.0 / std::max(1e-6, 1.0 - p_stages_12346));
-    std::printf("Parallelizable fraction (All 6 Stages)     : p = %.4f -> Max Speedup = %.2fx\n",
-                p_all_6, 1.0 / std::max(1e-6, 1.0 - p_all_6));
+    if (version == 0) {
+        std::printf("\n--- Amdahl's Law Analysis ---\n");
+        std::printf("Parallelizable fraction (Stages 1,2,3,4,6) : p = %.4f -> Max Speedup = %.2fx\n",
+                    p_stages_12346, 1.0 / std::max(1e-6, 1.0 - p_stages_12346));
+        std::printf("Parallelizable fraction (All 6 Stages)     : p = %.4f -> Max Speedup = %.2fx\n",
+                    p_all_6, 1.0 / std::max(1e-6, 1.0 - p_all_6));
+    }
+
+    if (verify && version != 0) {
+        verify_against_v0(imgA, imgB, params, stats, final_pano);
+    }
 
     // Lưu ảnh Panorama ra đĩa cứng (không tính vào thời gian chạy pipeline)
     if (!save_image_rgb(out_path, final_pano)) {
