@@ -251,6 +251,8 @@ int main(int argc, char** argv) {
                 return stitch_v2(imgA, imgB, params, t, s);
             case 3:
                 return stitch_v3(imgA, imgB, params, t, s);
+            case 4:
+                return stitch_v4(imgA, imgB, params, t, s);
 #endif
             default:
                 std::fprintf(stderr, "Error: Version V%d is not available in this build.\n", version);
@@ -308,6 +310,11 @@ int main(int argc, char** argv) {
             out.free_data();
         }
     }
+
+#ifdef __CUDACC__
+    // V4 page-lock ảnh đầu vào và giữ buffer pinned qua các lần chạy: trả lại trước khi giải phóng ảnh
+    stitch_v4_release_host_buffers();
+#endif
 
     const double inv_runs = 1.0 / static_cast<double>(num_runs);
     avg_t.preprocess_ms *= inv_runs;

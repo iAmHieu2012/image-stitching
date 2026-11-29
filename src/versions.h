@@ -64,4 +64,20 @@ Image stitch_v3(
     StitchStats& stats
 );
 
+/**
+ * @brief Phiên bản V4: Tối ưu mức pipeline (pinned memory + D2H theo khúc, 2 CUDA stream cho
+ *        ảnh A/B ở Stage 1-3, fusion grayscale + blur). Chỉ có khi biên dịch bằng nvcc.
+ */
+Image stitch_v4(
+    const Image& imgA,
+    const Image& imgB,
+    const StitchParams& params,
+    StageTimings& timings,
+    StitchStats& stats
+);
+
+// Bỏ page-lock ảnh đầu vào và giải phóng các buffer pinned mà V4 giữ lại giữa các lần chạy.
+// Gọi trước khi giải phóng bộ nhớ ảnh đầu vào.
+void stitch_v4_release_host_buffers();
+
 #endif // VERSIONS_H
