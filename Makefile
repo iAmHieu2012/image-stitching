@@ -24,7 +24,11 @@ $(TARGET): src/main.cu $(GPU_SRCS) $(CPU_SRCS) $(HEADERS)
 cpu: src/main.cu $(CPU_SRCS) $(HEADERS)
 	$(CXX) $(CXXFLAGS) -x c++ src/main.cu -x c++ src/v0_sequential.cpp src/stb_impl.cpp -o $(TARGET)
 
+# Công cụ minh hoạ: ghi kết quả từng stage của V0 (chạy CPU, không cần GPU)
+stage_dump: tools/stage_dump.cpp src/v0_sequential.cpp src/stb_impl.cpp src/common.h src/versions.h
+	$(CXX) $(CXXFLAGS) -Isrc tools/stage_dump.cpp src/stb_impl.cpp -o stage_dump
+
 clean:
-	rm -f $(TARGET)
+	rm -f $(TARGET) stage_dump
 
 .PHONY: all cpu clean
