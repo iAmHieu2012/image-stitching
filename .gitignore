@@ -1,6 +1,10 @@
 /refs
 /dataset/
 /output/
+/input/
 /scripts/
 /stage_dump
 /stages/
+/inputs/
+/outputs/
+outputs.zip
